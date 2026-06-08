@@ -1,3 +1,4 @@
+import { DiscountCode } from './DiscountCode';
 import { OrderItem } from './OrderItem';
 import { OrderStatus } from './OrderStatus';
 
@@ -10,6 +11,7 @@ export class Order {
     readonly totalPrice: number,
     readonly transactionId: string | null,
     readonly trackingNumber: string | null,
+    readonly discountCode: DiscountCode | null = null,
   ) {}
 
   confirm(totalPrice: number): Order {

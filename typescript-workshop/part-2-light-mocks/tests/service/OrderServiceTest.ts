@@ -12,6 +12,8 @@ import type { PricingService } from '../../src/service/PricingService';
 import type { ShippingService } from '../../src/service/ShippingService';
 import type { StockService } from '../../src/service/StockService';
 import { OrderService } from '../../src/service/OrderService';
+import { DiscountCodeService } from '../../src/service/DiscountCodeService';
+import { DiscountCode } from '../../src/domain/DiscountCode';
 
 describe('OrderService', () => {
   let stockService: { reserveStock: Mock; releaseStock: Mock };
@@ -19,13 +21,17 @@ describe('OrderService', () => {
   let paymentService: { processPayment: Mock; refundPayment: Mock };
   let shippingService: { createShipment: Mock; cancelShipment: Mock };
   let orderRepository: { findById: Mock; save: Mock; updateStatus: Mock };
+  let discountCodeService: {checkDiscountCode: Mock; markAsUsed: Mock};
   let orderService: OrderService;
 
+
   beforeEach(() => {
+    vi.clearAllMocks() 
     stockService = { reserveStock: vi.fn(), releaseStock: vi.fn() };
     pricingService = { calculateTotal: vi.fn() };
     paymentService = { processPayment: vi.fn(), refundPayment: vi.fn() };
     shippingService = { createShipment: vi.fn(), cancelShipment: vi.fn() };
+    discountCodeService = {checkDiscountCode: vi.fn(), markAsUsed: vi.fn()};
     orderRepository = { findById: vi.fn(), save: vi.fn(), updateStatus: vi.fn() };
     orderService = new OrderService(
       orderRepository as unknown as OrderRepository,
@@ -33,6 +39,7 @@ describe('OrderService', () => {
       pricingService as unknown as PricingService,
       paymentService as unknown as PaymentService,
       shippingService as unknown as ShippingService,
+      discountCodeService as unknown as DiscountCodeService,
     );
   });
 
@@ -45,17 +52,23 @@ describe('OrderService', () => {
   //      Stub it with discountCodeService.checkDiscountCode.mockReturnValue(...)
   // 1.5. Fill in the GIVEN/WHEN/THEN below
 
-  it.skip('p2_orderIsRejected_whenDiscountCodeIsAlreadyUsed', () => {
+  it('p2_orderIsRejected_whenDiscountCodeIsAlreadyUsed', () => {
     // GIVEN an order with discount code SUMMER20
     // AND this code has already been used by this customer
+    let order = new Order('123', '2', [new OrderItem('245', 1, 55)], OrderStatus.Pending, 0, null, null, DiscountCode.SUMMER20)
 
     // WHEN the customer places the order
+    discountCodeService.checkDiscountCode.mockReturnValue(true);
+    const result = orderService.placeOrder(order);
 
     // THEN the order is rejected with reason "Discount code already used"
+      expect(result.kind).toBe('failure');
+      if (result.kind === 'failure') {
+        expect(result.reason).toBe('Discount code already used');
+      }
     // AND no payment is triggered
-    //     Hint: expect(paymentService.processPayment).not.toHaveBeenCalled()
+      expect(paymentService.processPayment).not.toHaveBeenCalled()
 
-    expect.fail('TODO: implement scenario "discount code already used"');
   });
   // ✅ 1.6. Run: npx vitest run — then back to README for Step 2
   // ─── END OF STEP 1 ──────────────────────────────────────────────────────
@@ -67,17 +80,39 @@ describe('OrderService', () => {
   //      Wire all the mocks needed for a successful order.
   // 2.3. Fill in the GIVEN/WHEN/THEN below
 
-  it.skip('p2_orderIsConfirmed_whenDiscountCodeIsValid', () => {
+  it('p2_orderIsConfirmed_whenDiscountCodeIsValid', () => {
     // GIVEN an order with 2 items at €55 each (subtotal: €110)
+    const order = new Order(
+      '468',                
+      '8',                 
+      [new OrderItem('245', 1, 55), new OrderItem('124', 1, 55)], 
+      OrderStatus.Pending,  
+      0,                    
+      null,                
+      null,                 
+      DiscountCode.SUMMER20 
+    )
     // AND discount code SUMMER20 (-20%)
+
     // AND the code has not yet been used by this customer
+        discountCodeService.checkDiscountCode.mockReturnValue(false);
+        stockService.reserveStock.mockReturnValue([{ reserved: true }]);
+        pricingService.calculateTotal.mockReturnValue(105.60);
+        paymentService.processPayment.mockReturnValue({ status: PaymentStatus.Success });
+        shippingService.createShipment.mockReturnValue({ trackingNumber: 'TRACK-123' });
 
-    // WHEN the customer places the order
+      // WHEN the customer places the order
+        const result = orderService.placeOrder(order);
 
-    // THEN payment is processed for €105.60
-    // AND the order is confirmed
+        // THEN payment is processed for €105.60
+        expect(paymentService.processPayment).toHaveBeenCalledWith('468', '8', 105.60);
 
-    expect.fail('TODO: implement scenario "order with a valid discount code"');
+        // AND the order is confirmed
+        expect(result.kind).toBe('success');
+        if (result.kind === 'success') {
+          expect(result.order.status).toBe(OrderStatus.Confirmed);
+        }
+
   });
 
   // ✅ 2.4. Run: npx vitest run — then back to README for Step 3
@@ -90,15 +125,29 @@ describe('OrderService', () => {
   //      Hint: expect(discountCodeService.markAsUsed).toHaveBeenCalledWith(customerId, discountCode)
   // 3.3. Fill in the GIVEN/WHEN/THEN below
 
-  it.skip('p2_discountCodeIsMarkedAsUsed_afterSuccessfulPayment', () => {
+  it('p2_discountCodeIsMarkedAsUsed_afterSuccessfulPayment', () => {
     // GIVEN an order with a valid discount code
+    const order = new Order(
+        '468',             
+        '8',               
+        [new OrderItem('245', 1, 55), new OrderItem('124', 1, 55)], 
+        OrderStatus.Pending, 
+        0,                  
+        null,               
+        null,               
+        DiscountCode.SUMMER20 
+      )
     // AND payment succeeds
+      discountCodeService.checkDiscountCode.mockReturnValue(false);
+      stockService.reserveStock.mockReturnValue([{ reserved: true }]);
+      pricingService.calculateTotal.mockReturnValue(105.60);
+      paymentService.processPayment.mockReturnValue({ status: PaymentStatus.Success });
+      shippingService.createShipment.mockReturnValue({ trackingNumber: 'TRACK-123' });
+      // WHEN the customer places the order
+      orderService.placeOrder(order);
 
-    // WHEN the customer places the order
-
-    // THEN the discount code is marked as used
-
-    expect.fail('TODO: implement scenario "discount code marked as used after payment"');
+      // THEN le code est marqué comme utilisé
+      expect(discountCodeService.markAsUsed).toHaveBeenCalledWith('8', 'SUMMER20');
   });
   // ✅ 3.4. Run: npx vitest run ✅
   // ─── END OF STEP 3 ──────────────────────────────────────────────────────

@@ -2,6 +2,7 @@ import { Order } from '../domain/Order';
 import { OrderStatus } from '../domain/OrderStatus';
 import { PaymentStatus } from '../domain/PaymentStatus';
 import { OrderRepository } from '../repository/OrderRepository';
+import { DiscountCodeService } from './DiscountCodeService';
 import { OrderResult } from './OrderResult';
 import { PaymentService } from './PaymentService';
 import { PricingService } from './PricingService';
@@ -15,11 +16,16 @@ export class OrderService {
     private readonly pricingService: PricingService,
     private readonly paymentService: PaymentService,
     private readonly shippingService: ShippingService,
+    private readonly DiscountCodeService: DiscountCodeService,
   ) {}
 
   placeOrder(order: Order): OrderResult {
     if (!this.isValid(order)) {
       return OrderResult.failure(order.reject(), 'Invalid order');
+    }
+
+    if(order.discountCode && this.DiscountCodeService.checkDiscountCode(order.customerId,order.discountCode)) {
+            return OrderResult.failure(order.reject(), 'Discount code already used');
     }
 
     const reservations = this.stockService.reserveStock(order.items);
@@ -35,9 +41,14 @@ export class OrderService {
       return OrderResult.failure(order.reject(), 'Payment failed');
     }
 
+    if (order.discountCode) {
+      this.DiscountCodeService.markAsUsed(order.customerId, order.discountCode);
+    }
+
     const shippingConfirmation = this.shippingService.createShipment(order);
     const confirmedOrder = order.confirm(totalPrice);
     this.orderRepository.save(confirmedOrder);
+    
     return OrderResult.success(confirmedOrder, shippingConfirmation);
   }
 
